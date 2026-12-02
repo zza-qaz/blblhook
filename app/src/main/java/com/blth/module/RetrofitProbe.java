@@ -37,14 +37,16 @@ public final class RetrofitProbe {
 
     private static void inspect(MethodHookParam p) {
         try {
-            String name = p.method.getName();
+            Method mm = (Method) p.method;
+            String name = mm.getName();
+
             boolean first;
             synchronized (LOGGED) {
                 first = LOGGED.add(name);
             }
             if (first) {
                 StringBuilder sb = new StringBuilder();
-                for (Class<?> c : p.method.getParameterTypes()) {
+                for (Class<?> c : mm.getParameterTypes()) {
                     sb.append(c.getSimpleName()).append(',');
                 }
                 LogOverlay.log(MainHook.TAG + " RP 方法 " + name + "(" + sb + ") 实参个数="

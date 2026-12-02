@@ -1,5 +1,7 @@
 package com.blth.module;
 
+import android.app.Activity;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -19,19 +21,20 @@ public final class LiveRoomHook {
     public static void install(ClassLoader cl) {
         try {
             XposedHelpers.findAndHookMethod(ROOM_CLASS, cl, "onCreate",
-                    android.os.Bundle.class, new XC_MethodHook() {
+                    Bundle.class, new XC_MethodHook() {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             XposedBridge.log(MainHook.TAG + " 直播间已接管: " + ROOM_CLASS);
+
+                            final Activity act = (Activity) param.thisObject;
+                            LogOverlay.attach(act);
+
                             new Handler(Looper.getMainLooper()).post(new Runnable() {
                                 @Override
                                 public void run() {
                                     try {
-                                        Toast.makeText(
-                                                (android.content.Context) param.thisObject,
-                                                "BLTH: 直播间已接管",
-                                                Toast.LENGTH_SHORT
-                                        ).show();
+                                        Toast.makeText(act, "BLTH: 直播间已接管",
+                                                Toast.LENGTH_SHORT).show();
                                     } catch (Throwable ignore) {
                                     }
                                 }

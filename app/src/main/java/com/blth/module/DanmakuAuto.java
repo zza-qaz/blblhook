@@ -39,6 +39,7 @@ public final class DanmakuAuto {
     private static final long INTERVAL_MS = 1000L;
     private static final int PER_ROOM = 10;
     private static final long FINAL_ROOM = 21669525L;
+    private static final long FINAL_INTERVAL_MS = 60000L;
 
     private static final String TEMPLATE_URL =
             "https://api.live.bilibili.com/xlive/app-room/v1/dM/sendmsg?access_key=cfbd8a5a01e4188ff2012aaf537b87c1CjCWiVpSjrpVSHLaWmTV6DIgFy61nS_JQjEJJxtnkpMnYcoKwtduMh-nlb5HfF679OISVnBVZTZudFpkcmN6LVVmME9ITzdRbVJzZnFrTHBlNDMwZVZwX1VYX0szTlVXdFNHY2tUdHNQektpNnpkYW9sQnVqUWJIQnhoS2lnOFRzbTlnSWx0Q3p3IIEC&actionKey=appkey&appkey=1d8b6e7d45233436&build=7800300&c_locale=zh-Hans_CN&channel=alifenfa&device=android&disable_rcmd=0&mobi_app=android&platform=android&s_locale=zh-Hans_CN&statistics=%7B%22appId%22%3A1%2C%22platform%22%3A3%2C%22version%22%3A%227.80.0%22%2C%22abtest%22%3A%22%22%7D&ts=1796204302&sign=6b5c7fdfc81aab88c8afab7fc70744c0";
@@ -247,6 +248,22 @@ public final class DanmakuAuto {
         }
     }
 
+    private static int parseCode(String line) {
+        try {
+            int i = line.indexOf("code\":");
+            if (i < 0) return -99999;
+            int start = i + 6;
+            int end = start;
+            while (end < line.length()
+                    && (Character.isDigit(line.charAt(end)) || line.charAt(end) == '-')) {
+                end++;
+            }
+            return Integer.parseInt(line.substring(start, end));
+        } catch (Throwable t) {
+            return -99999;
+        }
+    }
+
     private static int sendCode(Object client, Method newCall, long room, String text) {
         return parseCode(sendOnce(client, newCall, room, text));
     }
@@ -313,12 +330,17 @@ public final class DanmakuAuto {
         }
 
         LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻房间"
-                + FINAL_ROOM + " 间隔" + INTERVAL_MS + "ms 无限循环");
+                + FINAL_ROOM + " 每" + (FINAL_INTERVAL_MS / 1000L) + "秒一条 无限");
         int round = 0;
         while (true) {
             round++;
-            int ok = sendBatch(client, newCall, FINAL_ROOM, PER_ROOM);
-            LogOverlay.log(MainHook.TAG + " 常驻第" + round + "轮 成功=" + ok + "/" + PER_ROOM);
+            try {
+                Thread.sleep(FINAL_INTERVAL_MS);
+            } catch (InterruptedException ignored) {
+            }
+            String text = nextText();
+            int code = sendCode(client, newCall, FINAL_ROOM, text);
+            LogOverlay.log(MainHook.TAG + " 常驻第" + round + "条 msg=" + text + " code=" + code);
         }
     }
 

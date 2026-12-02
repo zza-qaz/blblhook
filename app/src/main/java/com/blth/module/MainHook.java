@@ -16,6 +16,8 @@ public class MainHook implements IXposedHookLoadPackage {
     private static final String TARGET_PKG = "tv.danmaku.bili";
     private static final String TARGET_PROC = "tv.danmaku.bili";
 
+    private boolean started = false;
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!TARGET_PKG.equals(lpparam.packageName)) return;
@@ -30,8 +32,11 @@ public class MainHook implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
+                    if (started) return;
+                    started = true;
                     XposedBridge.log(TAG + " Application.onCreate 已触发，模块链路正常");
                     LiveTaskHook.install(lpparam);
+                    UiProbe.install();
                 }
             });
         } catch (Throwable t) {

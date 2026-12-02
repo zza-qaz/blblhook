@@ -5,156 +5,90 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 public final class DanmakuAuto {
 
     private static final long[] ROOMS = new long[]{21669525L, 23227293L};
-    private static final int PER_ROOM = 3;
+    private static final long START_DELAY_MS = 5000L;
     private static final long INTERVAL_MS = 6000L;
 
-    private static final ThreadLocal<Boolean> SELF = new ThreadLocal<>();
-    private static final Object LOCK = new Object();
+    private static final String TEMPLATE_URL =
+            "https://api.live.bilibili.com/xlive/app-room/v1/dM/sendmsg?access_key=cfbd8a5a01e4188ff2012aaf537b87c1CjCWiVpSjrpVSHLaWmTV6DIgFy61nS_JQjEJJxtnkpMnYcoKwtduMh-nlb5HfF679OISVnBVZTZudFpkcmN6LVVmME9ITzdRbVJzZnFrTHBlNDMwZVZwX1VYX0szTlVXdFNHY2tUdHNQektpNnpkYW9sQnVqUWJIQnhoS2lnOFRzbTlnSWx0Q3p3IIEC&actionKey=appkey&appkey=1d8b6e7d45233436&build=7800300&c_locale=zh-Hans_CN&channel=alifenfa&device=android&disable_rcmd=0&mobi_app=android&platform=android&s_locale=zh-Hans_CN&statistics=%7B%22appId%22%3A1%2C%22platform%22%3A3%2C%22version%22%3A%227.80.0%22%2C%22abtest%22%3A%22%22%7D&ts=1796204302&sign=6b5c7fdfc81aab88c8afab7fc70744c0";
 
-    private static boolean started = false;
+    private static final String TEMPLATE_BODY =
+            "data_extend=%7B%22from_launch_id%22%3A%22-99998%22%2C%22from_session_id%22%3A%22-99998%22%2C%22live_key%22%3A%22748328167938354077%22%2C%22sub_session_key%22%3A%22748328167938354077sub_time%3A1794464993%22%7D&bubble=0&msg_type=0&room_type=0&live_statistics=%7B%22buvid%22%3A%22XX0E8480A056D48E6E476FC13C98D9409A9A8%22%2C%22session_id%22%3A%22-99998%22%2C%22launch_id%22%3A%22-99998%22%2C%22jumpfrom%22%3A%2230000%22%2C%22jumpfrom_extend%22%3A%22-99998%22%2C%22screen_status%22%3A%222%22%2C%22live_status%22%3A%22live%22%2C%22av_id%22%3A%22-99998%22%2C%22flow_extend%22%3A%22%7B%5C%22position%5C%22%3A%5C%221%5C%22%2C%5C%22s_position%5C%22%3A%5C%221%5C%22%2C%5C%22slide_direction%5C%22%3A%5C%22-99998%5C%22%7D%22%2C%22bussiness_extend%22%3A%22%7B%5C%22broadcast_type%5C%22%3A%5C%220%5C%22%2C%5C%22stream_scale%5C%22%3A%5C%222%5C%22%2C%5C%22watch_ui_type%5C%22%3A%5C%222%5C%22%7D%22%2C%22data_extend%22%3A%22%7B%5C%22from_launch_id%5C%22%3A%5C%22-99998%5C%22%2C%5C%22from_session_id%5C%22%3A%5C%22-99998%5C%22%2C%5C%22live_key%5C%22%3A%5C%22748328167938354077%5C%22%2C%5C%22sub_session_key%5C%22%3A%5C%22748328167938354077sub_time%3A1794464993%5C%22%7D%22%2C%22spm_id%22%3A%22-99998%22%2C%22up_id%22%3A%22404828731%22%2C%22room_id%22%3A%2223227293%22%2C%22parent_area_id%22%3A%222%22%2C%22area_id%22%3A%22107%22%2C%22simple_id%22%3A%22b942dfec-7af7-43af-8ab4-90691e1dca12%22%2C%22room_category%22%3A%220%22%2C%22official_channel%22%3A%22-99998%22%2C%22gift_method%22%3A%22-99998%22%2C%22gift_position%22%3A%22-99998%22%2C%22gift_subname%22%3A%22-99998%22%7D&live_status=live&launch_id=-99998&reply_attr=0&reply_mid=0&jumpfrom=30000&cid=23227293&mid=1234738343&msg=%E6%A8%A1%E6%B5%8B23227293-2&rnd=94708446&mode=1&pool=0&type=json&av_id=-99998&color=16777215&fontsize=25&bussiness_extend=%7B%22broadcast_type%22%3A%220%22%2C%22stream_scale%22%3A%222%22%2C%22watch_ui_type%22%3A%222%22%7D&flow_extend=%7B%22position%22%3A%221%22%2C%22s_position%22%3A%221%22%2C%22slide_direction%22%3A%22-99998%22%7D&jumpfrom_extend=-99998&screen_status=2&session_id=-99998&dm_type=0&playTime=0.0";
+
+    private static final String[][] HEADERS = new String[][]{
+            {"Buvid", "XX0E8480A056D48E6E476FC13C98D9409A9A8"},
+            {"User-Agent", "Mozilla/5.0 BiliDroid/7.80.0 (bbcallen@gmail.com)"},
+            {"fp_local", "79e61f4aaf9fb4694c61bb6708b98d4b20261129115601e1524b0558c50281a6"},
+            {"fp_remote", "79e61f4aaf9fb4694c61bb6708b98d4b20261129115601e1524b0558c50281a6"},
+            {"session_id", "5db32e21"},
+            {"GuestId", "27139212658538"}
+    };
+
     private static ClassLoader sCl;
-
-    private static String sUrl;
-    private static List<String> sNames;
-    private static List<String> sValues;
-    private static String sBody;
-    private static long sBaseRoom = -1L;
-    private static Object sClient;
-    private static Method sCall;
 
     private DanmakuAuto() {
     }
 
     public static void install(ClassLoader cl) {
         sCl = cl;
-        try {
-            Class<?> reqCls = XposedHelpers.findClass("okhttp3.Request", cl);
-            Class<?> clientCls = XposedHelpers.findClass("okhttp3.OkHttpClient", cl);
-            int hooked = 0;
-            for (Method m : clientCls.getDeclaredMethods()) {
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length == 1 && pt[0] == reqCls) {
-                    XposedBridge.hookMethod(m, new XC_MethodHook() {
-                        @Override
-                        protected void beforeHookedMethod(MethodHookParam p) {
-                            capture(m, p);
-                        }
-                    });
-                    hooked++;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(START_DELAY_MS);
+                } catch (InterruptedException ignored) {
                 }
-            }
-            LogOverlay.log(MainHook.TAG + " DanmakuAuto 挂载 命中=" + hooked);
-        } catch (Throwable t) {
-            LogOverlay.log(MainHook.TAG + " DanmakuAuto 失败: " + t);
-        }
-    }
-
-    private static void capture(Method m, XC_MethodHook.MethodHookParam p) {
-        try {
-            if (Boolean.TRUE.equals(SELF.get())) return;
-
-            Object req = p.args[0];
-            if (req == null || p.thisObject == null) return;
-
-            Object httpUrl = XposedHelpers.callMethod(req, "url");
-            String url = String.valueOf(httpUrl);
-            if (!url.contains("dM/sendmsg")) return;
-            if (!url.contains("sign=")) return;
-
-            Object body = XposedHelpers.callMethod(req, "body");
-            if (body == null) return;
-            String bodyStr = readBody(body);
-            if (bodyStr == null || !bodyStr.contains("msg=")) return;
-
-            long room = roomOf(bodyStr);
-            if (room <= 0) return;
-
-            List<String> names = new ArrayList<>();
-            List<String> values = new ArrayList<>();
-            Object headers = XposedHelpers.callMethod(req, "headers");
-            int n = (Integer) XposedHelpers.callMethod(headers, "size");
-            for (int i = 0; i < n; i++) {
-                names.add(String.valueOf(XposedHelpers.callMethod(headers, "name", i)));
-                values.add(String.valueOf(XposedHelpers.callMethod(headers, "value", i)));
-            }
-
-            synchronized (LOCK) {
-                if (started) return;
-                started = true;
-                sUrl = url;
-                sNames = names;
-                sValues = values;
-                sBody = bodyStr;
-                sBaseRoom = room;
-                sClient = p.thisObject;
-                sCall = m;
-            }
-
-            LogOverlay.log(MainHook.TAG + " DanmakuAuto 已存模板 原房间=" + room
-                    + " 目标=" + ROOMS.length + "个房 每房" + PER_ROOM + "条");
-
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    for (int r = 0; r < ROOMS.length; r++) {
-                        long target = ROOMS[r];
-                        for (int i = 1; i <= PER_ROOM; i++) {
-                            try {
-                                Thread.sleep(INTERVAL_MS);
-                            } catch (InterruptedException ignored) {
-                            }
-                            String line = sendOnce(target, "模测" + target + "-" + i);
-                            LogOverlay.log(MainHook.TAG + " DanmakuAuto 房间" + target
-                                    + " 第" + i + "条 " + line);
+                try {
+                    Object client = XposedHelpers.newInstance(
+                            XposedHelpers.findClass("okhttp3.OkHttpClient", sCl), new Object[0]);
+                    Method newCall = null;
+                    Class<?> reqCls = XposedHelpers.findClass("okhttp3.Request", sCl);
+                    for (Method m : client.getClass().getDeclaredMethods()) {
+                        Class<?>[] pt = m.getParameterTypes();
+                        if (pt.length == 1 && pt[0] == reqCls) {
+                            newCall = m;
+                            break;
                         }
                     }
+                    if (newCall == null) {
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto 找不到 newCall");
+                        return;
+                    }
+                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 启动 目标=" + ROOMS.length + "个房");
+                    for (int r = 0; r < ROOMS.length; r++) {
+                        long target = ROOMS[r];
+                        try {
+                            Thread.sleep(INTERVAL_MS);
+                        } catch (InterruptedException ignored) {
+                        }
+                        String line = sendOnce(client, newCall, target, "模测" + target);
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto 房间" + target + " " + line);
+                    }
                     LogOverlay.log(MainHook.TAG + " DanmakuAuto 本轮结束");
+                } catch (Throwable t) {
+                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 失败: " + t);
                 }
-            }).start();
-        } catch (Throwable t) {
-            LogOverlay.log(MainHook.TAG + " DanmakuAuto 抓取失败: " + t);
-        }
+            }
+        }).start();
     }
 
-    private static long roomOf(String body) {
-        int idx = body.indexOf("cid=");
-        if (idx < 0) return -1L;
-        int start = idx + 4;
-        int end = body.indexOf('&', start);
-        if (end < 0) end = body.length();
-        try {
-            return Long.parseLong(body.substring(start, end));
-        } catch (Throwable t) {
-            return -1L;
-        }
-    }
-
-    private static String sendOnce(long room, String text) {
-        SELF.set(Boolean.TRUE);
+    private static String sendOnce(Object client, Method newCall, long room, String text) {
         try {
             Class<?> builderCls = XposedHelpers.findClass("okhttp3.Request$Builder", sCl);
             Object b = XposedHelpers.newInstance(builderCls, new Object[0]);
-            XposedHelpers.callMethod(b, "url", sUrl);
-            for (int i = 0; i < sNames.size(); i++) {
-                String k = sNames.get(i);
-                if ("Content-Length".equalsIgnoreCase(k)) continue;
-                if ("Content-Type".equalsIgnoreCase(k)) continue;
-                if ("Transfer-Encoding".equalsIgnoreCase(k)) continue;
-                XposedHelpers.callMethod(b, "addHeader", k, sValues.get(i));
+            XposedHelpers.callMethod(b, "url", TEMPLATE_URL);
+            for (String[] h : HEADERS) {
+                XposedHelpers.callMethod(b, "addHeader", h[0], h[1]);
             }
-
-            String body = sBody.replace(String.valueOf(sBaseRoom), String.valueOf(room));
-            XposedHelpers.callMethod(b, "post", buildForm(replaceMsg(body, text)));
+            XposedHelpers.callMethod(b, "post", buildForm(replaceRoomAndMsg(room, text)));
             Object newReq = XposedHelpers.callMethod(b, "build");
 
-            Object ret = sCall.invoke(sClient, newReq);
+            Object ret = newCall.invoke(client, newReq);
             Object resp = XposedHelpers.callMethod(ret, "execute");
             int code = (Integer) XposedHelpers.callMethod(resp, "code");
             Object rb = XposedHelpers.callMethod(resp, "body");
@@ -163,20 +97,13 @@ public final class DanmakuAuto {
             return "HTTP " + code + " " + rs;
         } catch (Throwable t) {
             return "失败 " + t;
-        } finally {
-            SELF.set(Boolean.FALSE);
         }
     }
 
-    private static String readBody(Object body) {
-        Class<?> bufCls = XposedHelpers.findClass("okio.Buffer", sCl);
-        Object buf = XposedHelpers.newInstance(bufCls, new Object[0]);
-        XposedHelpers.callMethod(body, "writeTo", buf);
-        return String.valueOf(XposedHelpers.callMethod(buf, "readUtf8"));
-    }
-
-    private static String replaceMsg(String body, String text) {
+    private static String replaceRoomAndMsg(long room, String text) {
+        String base = String.valueOf(23227293L);
         List<String> out = new ArrayList<>();
+        String body = TEMPLATE_BODY.replace(base, String.valueOf(room));
         for (String part : body.split("&")) {
             if (part.startsWith("msg=")) {
                 try {

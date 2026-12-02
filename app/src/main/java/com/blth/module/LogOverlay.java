@@ -45,7 +45,8 @@ public final class LogOverlay {
                 || msg.contains("MedalProbe") || msg.contains("UiProbe")
                 || msg.contains("NetworkProbe")) return false;
         return msg.contains("房间") || msg.contains("全量") || msg.contains("补发")
-                || msg.contains("常驻") || msg.contains("第一轮");
+                || msg.contains("常驻") || msg.contains("第一轮")
+                || msg.contains("已发") || msg.contains("已清空");
     }
 
     private static void append(String msg) {
@@ -110,6 +111,14 @@ public final class LogOverlay {
                         public void onClick(View v) {
                             sVisible = !sVisible;
                             v.setVisibility(sVisible ? View.VISIBLE : View.GONE);
+                        }
+                    });
+                    // 长按悬浮窗：清空当天已发记录（想当天重跑就长按一下）
+                    tv.setOnLongClickListener(new View.OnLongClickListener() {
+                        @Override
+                        public boolean onLongClick(View v) {
+                            DanmakuAuto.clearDone();
+                            return true;
                         }
                     });
 

@@ -1,9 +1,17 @@
 package com.blth.module;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.lang.reflect.Method;
 import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -58,6 +66,68 @@ public final class DanmakuAuto {
     };
 
     private static ClassLoader sCl;
+
+    /** ===== 当天已发记录（SharedPreferences，按日期分键，跨天自动失效） ===== */
+    private static final String SP_NAME = "blth_auto_progress";
+    private static Context sApp;
+    private static Set<String> sDone = new HashSet<String>();
+
+    private static Context app() {
+        if (sApp != null) return sApp;
+        try {
+            Object a = XposedHelpers.callStaticMethod(
+                    XposedHelpers.findClass("android.app.AndroidAppHelper", sCl),
+                    "currentApplication");
+            if (a instanceof Context) sApp = (Context) a;
+        } catch (Throwable ignored) {
+        }
+        if (sApp == null) {
+            try {
+                Object a = Class.forName("android.app.ActivityThread")
+                        .getMethod("currentApplication").invoke(null);
+                if (a instanceof Context) sApp = (Context) a;
+            } catch (Throwable ignored) {
+            }
+        }
+        return sApp;
+    }
+
+    private static String todayKey() {
+        return "done_" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+    }
+
+    private static void loadDone() {
+        sDone = new HashSet<String>();
+        Context c = app();
+        if (c == null) return;
+        Set<String> s = c.getSharedPreferences(SP_NAME, Context.MODE_PRIVATE)
+                .getStringSet(todayKey(), null);
+        if (s != null) sDone.addAll(s);
+    }
+
+    private static boolean isDone(long room) {
+        return sDone.contains(Long.toString(room));
+    }
+
+    private static void markDone(long room) {
+        String k = Long.toString(room);
+        if (!sDone.add(k)) return;
+        Context c = app();
+        if (c == null) return;
+        Set<String> copy = new HashSet<String>(sDone);
+        c.getSharedPreferences(SP_NAME, Context.MODE_PRIVATE)
+                .edit().putStringSet(todayKey(), copy).apply();
+    }
+
+    /** 清空当天记录，想当天重跑就调用它 */
+    public static void clearDone() {
+        sDone.clear();
+        Context c = app();
+        if (c == null) return;
+        c.getSharedPreferences(SP_NAME, Context.MODE_PRIVATE)
+                .edit().remove(todayKey()).apply();
+        LogOverlay.log(MainHook.TAG + " 已清空当天发送记录");
+    }
 
     private DanmakuAuto() {
     }
@@ -226,19 +296,26 @@ public final class DanmakuAuto {
         }
     }
 
-    private static String sLastBase = "";
-    private static int sDup = 0;
+    /** 10 条短颜文字，按顺序轮换，避免同房连发重复被判重 */
+    private static final String[] TEXTS = {
+            "(｀・ω・´)",
+            "(๑•̀ㅂ•́)و",
+            "(´･ω･`)",
+            "(・∀・)",
+            "(￣▽￣)",
+            "(´∀｀)",
+            "(｡･ω･｡)",
+            "(≧▽≦)",
+            "(´▽｀)",
+            "(・ω・)"
+    };
 
-    private static String nextText() {
-        String base = new java.text.SimpleDateFormat("HH:mm:ss",
-                java.util.Locale.US).format(new java.util.Date());
-        if (base.equals(sLastBase)) {
-            sDup++;
-        } else {
-            sLastBase = base;
-            sDup = 0;
-        }
-        return sDup == 0 ? base : base + "(" + sDup + ")";
+    private static int sTextIdx = 0;
+
+    private static synchronized String nextText() {
+        String t = TEXTS[sTextIdx % TEXTS.length];
+        sTextIdx++;
+        return t;
     }
 
     private static void sleepInterval() {
@@ -361,10 +438,17 @@ public final class DanmakuAuto {
     private static void runAll(Object client, Method newCall) {
         List<Long> retry = new ArrayList<>();
         int totalOk = 0;
+        loadDone();
+        int doneBefore = sDone.size();
         LogOverlay.log(MainHook.TAG + " 第一轮开始 " + ROOMS.length + "个房 每房"
-                + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms");
+                + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms 今天已发" + doneBefore + "个");
         for (int r = 0; r < ROOMS.length; r++) {
             long room = ROOMS[r];
+            if (isDone(room)) {
+                LogOverlay.log(MainHook.TAG + " 房间" + room + " 今天已发 跳过("
+                        + (r + 1) + "/" + ROOMS.length + ")");
+                continue;
+            }
             String label = roomLabel(client, newCall, room);
             int ls = liveStatus(client, newCall, room);
             if (ls != 0 && ls != 2) {
@@ -376,8 +460,9 @@ public final class DanmakuAuto {
             int code = sendCode(client, newCall, room, nextText());
             if (code != 0) {
                 if (accountCode(code)) {
+                    markDone(room);
                     LogOverlay.log(MainHook.TAG + " " + label + " 首条失败 code=" + code
-                            + " 账号关系 跳过(" + (r + 1) + "/" + ROOMS.length + ")");
+                            + " 账号关系 跳过并记入已发(" + (r + 1) + "/" + ROOMS.length + ")");
                 } else {
                     LogOverlay.log(MainHook.TAG + " " + label + " 首条失败 code=" + code
                             + " 进补发(" + (r + 1) + "/" + ROOMS.length + ")");
@@ -389,6 +474,8 @@ public final class DanmakuAuto {
             totalOk += ok;
             if (ok < PER_ROOM) {
                 retry.add(room);
+            } else {
+                markDone(room);
             }
             LogOverlay.log(MainHook.TAG + " " + label + " 第一轮完成 成功=" + ok + "/"
                     + PER_ROOM + " (" + (r + 1) + "/" + ROOMS.length + ")");
@@ -417,6 +504,10 @@ public final class DanmakuAuto {
                 int ok = 1 + sendBatch(client, newCall, room, PER_ROOM - 1);
                 totalOk += ok;
                 fixed++;
+                if (ok >= PER_ROOM) {
+                    // 满 10 条才记入已发；没满的下次启动还会重试
+                    markDone(room);
+                }
                 LogOverlay.log(MainHook.TAG + " " + label + " 补发完成 成功=" + ok + "/"
                         + PER_ROOM + " (" + (r + 1) + "/" + retry.size() + ")");
             }

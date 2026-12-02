@@ -264,6 +264,37 @@ public final class DanmakuAuto {
         }
     }
 
+    private static String getRoomInfo(Object client, Method newCall, long room) {
+        try {
+            Class<?> builderCls = XposedHelpers.findClass("okhttp3.Request$Builder", sCl);
+            Object b = XposedHelpers.newInstance(builderCls, new Object[0]);
+            XposedHelpers.callMethod(b, "url",
+                    "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=" + room);
+            for (String[] h : HEADERS) {
+                XposedHelpers.callMethod(b, "addHeader", h[0], h[1]);
+            }
+            XposedHelpers.callMethod(b, "get");
+            Object newReq = XposedHelpers.callMethod(b, "build");
+            Object ret = newCall.invoke(client, newReq);
+            Object resp = XposedHelpers.callMethod(ret, "execute");
+            Object rb = XposedHelpers.callMethod(resp, "body");
+            return String.valueOf(XposedHelpers.callMethod(rb, "string"));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static int liveStatus(Object client, Method newCall, long room) {
+        String rs = getRoomInfo(client, newCall, room);
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"live_status\":(\\d+)").matcher(rs);
+            if (m.find()) return Integer.parseInt(m.group(1));
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
     private static int sendCode(Object client, Method newCall, long room, String text) {
         return parseCode(sendOnce(client, newCall, room, text));
     }
@@ -284,6 +315,17 @@ public final class DanmakuAuto {
         return ok;
     }
 
+    private static String lsDesc(int ls) {
+        if (ls == 1) return "开播中";
+        if (ls == 2) return "轮播中";
+        if (ls < 0) return "状态查询失败";
+        return "状态" + ls;
+    }
+
+    private static boolean accountCode(int code) {
+        return code == -403 || code == 10023 || code == 10024;
+    }
+
     private static void runAll(Object client, Method newCall) {
         List<Long> retry = new ArrayList<>();
         int totalOk = 0;
@@ -291,11 +333,23 @@ public final class DanmakuAuto {
                 + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms");
         for (int r = 0; r < ROOMS.length; r++) {
             long room = ROOMS[r];
+            int ls = liveStatus(client, newCall, room);
+            if (ls != 0) {
+                LogOverlay.log(MainHook.TAG + " 房间" + room + " " + lsDesc(ls) + " 跳过("
+                        + (r + 1) + "/" + ROOMS.length + ")");
+                continue;
+            }
             sleepInterval();
             int code = sendCode(client, newCall, room, nextText());
             if (code != 0) {
-                LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
-                        + " 跳过(" + (r + 1) + "/" + ROOMS.length + ")");
+                if (accountCode(code)) {
+                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
+                            + " 账号关系 跳过(" + (r + 1) + "/" + ROOMS.length + ")");
+                } else {
+                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
+                            + " 进补发(" + (r + 1) + "/" + ROOMS.length + ")");
+                    retry.add(room);
+                }
                 continue;
             }
             int ok = 1 + sendBatch(client, newCall, room, PER_ROOM - 1);
@@ -313,6 +367,12 @@ public final class DanmakuAuto {
             int fixed = 0;
             for (int r = 0; r < retry.size(); r++) {
                 long room = retry.get(r);
+                int ls = liveStatus(client, newCall, room);
+                if (ls != 0) {
+                    LogOverlay.log(MainHook.TAG + " 房间" + room + " " + lsDesc(ls)
+                            + " 补发跳过 (" + (r + 1) + "/" + retry.size() + ")");
+                    continue;
+                }
                 sleepInterval();
                 int code = sendCode(client, newCall, room, nextText());
                 if (code != 0) {

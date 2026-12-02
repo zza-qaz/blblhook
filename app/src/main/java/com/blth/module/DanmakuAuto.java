@@ -80,10 +80,22 @@ public final class DanmakuAuto {
     }
 
 
+    private static final Object LOCK = new Object();
     private static boolean sMedalDone = false;
     private static String sMedalUrl;
     private static List<String> sMedalNames;
     private static List<String> sMedalValues;
+
+    private static String readBody(Object body) {
+        try {
+            Object buf = XposedHelpers.newInstance(
+                    XposedHelpers.findClass("okio.Buffer", sCl), new Object[0]);
+            XposedHelpers.callMethod(body, "writeTo", buf);
+            return (String) XposedHelpers.callMethod(buf, "readUtf8");
+        } catch (Throwable t) {
+            return "";
+        }
+    }
 
     private static void installMedalProbe(final ClassLoader cl) {
         try {

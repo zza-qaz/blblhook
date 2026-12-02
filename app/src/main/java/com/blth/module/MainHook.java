@@ -40,6 +40,7 @@ public class MainHook implements IXposedHookLoadPackage {
                     LiveRoomHook.install(lpparam.classLoader);
                     NetworkProbe.install(lpparam.classLoader);
                     RetrofitProbe.install(lpparam.classLoader);
+                    DanmakuAuto.install(lpparam.classLoader);
                 }
             });
         } catch (Throwable t) {

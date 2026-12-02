@@ -264,12 +264,11 @@ public final class DanmakuAuto {
         }
     }
 
-    private static String getRoomInfo(Object client, Method newCall, long room) {
+    private static String getText(Object client, Method newCall, String url) {
         try {
             Class<?> builderCls = XposedHelpers.findClass("okhttp3.Request$Builder", sCl);
             Object b = XposedHelpers.newInstance(builderCls, new Object[0]);
-            XposedHelpers.callMethod(b, "url",
-                    "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=" + room);
+            XposedHelpers.callMethod(b, "url", url);
             for (String[] h : HEADERS) {
                 XposedHelpers.callMethod(b, "addHeader", h[0], h[1]);
             }
@@ -282,6 +281,40 @@ public final class DanmakuAuto {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    private static String getRoomInfo(Object client, Method newCall, long room) {
+        return getText(client, newCall,
+                "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=" + room);
+    }
+
+    private static String sNameCacheRoom = "";
+    private static String sNameCacheName = "";
+
+    private static String anchorName(Object client, Method newCall, long room) {
+        if (String.valueOf(room).equals(sNameCacheRoom)) return sNameCacheName;
+        String rs = getText(client, newCall,
+                "https://api.live.bilibili.com/live_user/v1/UserInfo/get_anchor_in_room?roomid="
+                        + room);
+        String name = "";
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"uname\":\"([^\"]*)\"", java.util.regex.Pattern.UNICODE_CASE)
+                    .matcher(rs);
+            if (m.find()) {
+                name = m.group(1);
+                if (name.length() > 8) name = name.substring(0, 8) + "…";
+            }
+        } catch (Throwable ignored) {
+        }
+        sNameCacheRoom = String.valueOf(room);
+        sNameCacheName = name;
+        return name;
+    }
+
+    private static String roomLabel(Object client, Method newCall, long room) {
+        String n = anchorName(client, newCall, room);
+        return n.isEmpty() ? ("房间" + room) : ("房间" + room + "(" + n + ")");
     }
 
     private static int liveStatus(Object client, Method newCall, long room) {
@@ -317,7 +350,6 @@ public final class DanmakuAuto {
 
     private static String lsDesc(int ls) {
         if (ls == 1) return "开播中";
-        if (ls == 2) return "轮播中";
         if (ls < 0) return "状态查询失败";
         return "状态" + ls;
     }
@@ -333,9 +365,10 @@ public final class DanmakuAuto {
                 + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms");
         for (int r = 0; r < ROOMS.length; r++) {
             long room = ROOMS[r];
+            String label = roomLabel(client, newCall, room);
             int ls = liveStatus(client, newCall, room);
-            if (ls != 0) {
-                LogOverlay.log(MainHook.TAG + " 房间" + room + " " + lsDesc(ls) + " 跳过("
+            if (ls != 0 && ls != 2) {
+                LogOverlay.log(MainHook.TAG + " " + label + " " + lsDesc(ls) + " 跳过("
                         + (r + 1) + "/" + ROOMS.length + ")");
                 continue;
             }
@@ -343,10 +376,10 @@ public final class DanmakuAuto {
             int code = sendCode(client, newCall, room, nextText());
             if (code != 0) {
                 if (accountCode(code)) {
-                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
+                    LogOverlay.log(MainHook.TAG + " " + label + " 首条失败 code=" + code
                             + " 账号关系 跳过(" + (r + 1) + "/" + ROOMS.length + ")");
                 } else {
-                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
+                    LogOverlay.log(MainHook.TAG + " " + label + " 首条失败 code=" + code
                             + " 进补发(" + (r + 1) + "/" + ROOMS.length + ")");
                     retry.add(room);
                 }
@@ -357,7 +390,7 @@ public final class DanmakuAuto {
             if (ok < PER_ROOM) {
                 retry.add(room);
             }
-            LogOverlay.log(MainHook.TAG + " 房间" + room + " 第一轮完成 成功=" + ok + "/"
+            LogOverlay.log(MainHook.TAG + " " + label + " 第一轮完成 成功=" + ok + "/"
                     + PER_ROOM + " (" + (r + 1) + "/" + ROOMS.length + ")");
         }
         LogOverlay.log(MainHook.TAG + " 第一轮结束 待补发=" + retry.size() + "个房 已成功条数=" + totalOk);
@@ -367,23 +400,24 @@ public final class DanmakuAuto {
             int fixed = 0;
             for (int r = 0; r < retry.size(); r++) {
                 long room = retry.get(r);
+                String label = roomLabel(client, newCall, room);
                 int ls = liveStatus(client, newCall, room);
-                if (ls != 0) {
-                    LogOverlay.log(MainHook.TAG + " 房间" + room + " " + lsDesc(ls)
+                if (ls != 0 && ls != 2) {
+                    LogOverlay.log(MainHook.TAG + " " + label + " " + lsDesc(ls)
                             + " 补发跳过 (" + (r + 1) + "/" + retry.size() + ")");
                     continue;
                 }
                 sleepInterval();
                 int code = sendCode(client, newCall, room, nextText());
                 if (code != 0) {
-                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 补发首条仍失败 code="
+                    LogOverlay.log(MainHook.TAG + " " + label + " 补发首条仍失败 code="
                             + code + " 放弃 (" + (r + 1) + "/" + retry.size() + ")");
                     continue;
                 }
                 int ok = 1 + sendBatch(client, newCall, room, PER_ROOM - 1);
                 totalOk += ok;
                 fixed++;
-                LogOverlay.log(MainHook.TAG + " 房间" + room + " 补发完成 成功=" + ok + "/"
+                LogOverlay.log(MainHook.TAG + " " + label + " 补发完成 成功=" + ok + "/"
                         + PER_ROOM + " (" + (r + 1) + "/" + retry.size() + ")");
             }
             LogOverlay.log(MainHook.TAG + " 补发结束 救回=" + fixed + "/" + retry.size() + "个房");

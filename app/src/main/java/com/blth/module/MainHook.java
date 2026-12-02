@@ -37,6 +37,8 @@ public class MainHook implements IXposedHookLoadPackage {
                     XposedBridge.log(TAG + " Application.onCreate 已触发，模块链路正常");
                     LiveTaskHook.install(lpparam);
                     UiProbe.install();
+                    LiveRoomHook.install(lpparam.classLoader);
+                    NetworkProbe.install(lpparam.classLoader);
                 }
             });
         } catch (Throwable t) {

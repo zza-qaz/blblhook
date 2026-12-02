@@ -110,8 +110,17 @@ public final class DanmakuAuto {
                         String ns = String.valueOf(nu);
                         LogOverlay.log(MainHook.TAG + " DanmakuAuto 新请求 url长度=" + ns.length()
                                 + " 带签名=" + ns.contains("sign="));
-                        call.invoke(client, newReq);
-                        LogOverlay.log(MainHook.TAG + " DanmakuAuto 自测弹幕已发出");
+
+                        Object ret = call.invoke(client, newReq);
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto newCall 返回="
+                                + (ret == null ? "null" : ret.getClass().getName()));
+
+                        Object resp = XposedHelpers.callMethod(ret, "execute");
+                        int code = (Integer) XposedHelpers.callMethod(resp, "code");
+                        Object rb = XposedHelpers.callMethod(resp, "body");
+                        String rs = String.valueOf(XposedHelpers.callMethod(rb, "string"));
+                        if (rs.length() > 200) rs = rs.substring(0, 200) + "...";
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto HTTP " + code + " " + rs);
                     } catch (Throwable t) {
                         LogOverlay.log(MainHook.TAG + " DanmakuAuto 发送失败: " + t);
                     }

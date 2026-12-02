@@ -50,6 +50,7 @@ public final class DanmakuAuto {
             Object httpUrl = XposedHelpers.callMethod(req, "url");
             String url = String.valueOf(httpUrl);
             if (!url.contains("dM/sendmsg")) return;
+            if (!url.contains("sign=")) return;
 
             Object body = XposedHelpers.callMethod(req, "body");
             if (body == null) return;
@@ -61,12 +62,27 @@ public final class DanmakuAuto {
                 armed = true;
             }
 
-            LogOverlay.log(MainHook.TAG + " DanmakuAuto 已存模板 长度=" + bodyStr.length());
+            List<String> names = new ArrayList<>();
+            List<String> values = new ArrayList<>();
+            try {
+                Object headers = XposedHelpers.callMethod(req, "headers");
+                int n = (Integer) XposedHelpers.callMethod(headers, "size");
+                for (int i = 0; i < n; i++) {
+                    names.add(String.valueOf(XposedHelpers.callMethod(headers, "name", i)));
+                    values.add(String.valueOf(XposedHelpers.callMethod(headers, "value", i)));
+                }
+            } catch (Throwable t) {
+                LogOverlay.log(MainHook.TAG + " DanmakuAuto 读头失败: " + t);
+            }
+
+            LogOverlay.log(MainHook.TAG + " DanmakuAuto 已存模板 body长度=" + bodyStr.length()
+                    + " 头数=" + names.size() + " url长度=" + url.length());
 
             final Object client = p.thisObject;
             final Method call = m;
-            final Object reqObj = req;
             final String newBody = replaceMsg(bodyStr, "模块自测");
+            final List<String> hn = new ArrayList<>(names);
+            final List<String> hv = new ArrayList<>(values);
 
             new Thread(new Runnable() {
                 @Override
@@ -76,10 +92,24 @@ public final class DanmakuAuto {
                     } catch (InterruptedException ignored) {
                     }
                     try {
+                        Class<?> builderCls = XposedHelpers.findClass("okhttp3.Request$Builder", sCl);
+                        Object b = XposedHelpers.newInstance(builderCls, new Object[0]);
+                        XposedHelpers.callMethod(b, "url", url);
+                        for (int i = 0; i < hn.size(); i++) {
+                            String k = hn.get(i);
+                            if ("Content-Length".equalsIgnoreCase(k)) continue;
+                            if ("Content-Type".equalsIgnoreCase(k)) continue;
+                            if ("Transfer-Encoding".equalsIgnoreCase(k)) continue;
+                            XposedHelpers.callMethod(b, "addHeader", k, hv.get(i));
+                        }
                         Object form = buildForm(newBody);
-                        Object b = XposedHelpers.callMethod(reqObj, "newBuilder");
                         XposedHelpers.callMethod(b, "post", form);
                         Object newReq = XposedHelpers.callMethod(b, "build");
+
+                        Object nu = XposedHelpers.callMethod(newReq, "url");
+                        String ns = String.valueOf(nu);
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto 新请求 url长度=" + ns.length()
+                                + " 带签名=" + ns.contains("sign="));
                         call.invoke(client, newReq);
                         LogOverlay.log(MainHook.TAG + " DanmakuAuto 自测弹幕已发出");
                     } catch (Throwable t) {

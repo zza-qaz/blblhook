@@ -37,12 +37,8 @@ public final class DanmakuAuto {
             1817648694L, 1942247224L, 1609760L, 1828271160L, 10951969L, 22529805L, 1892865686L};
     private static final long START_DELAY_MS = 5000L;
     private static final long INTERVAL_MS = 1000L;
-    private static final long PROBE_ROOM = 21669525L;
-    private static final int PROBE_BATCH = 10;
-    private static final long PROBE_START_MS = 1000L;
-    private static final long PROBE_MIN_MS = 200L;
-    private static final long PROBE_MAX_MS = 8000L;
-    private static final long PROBE_GAP_MS = 100L;
+    private static final int PER_ROOM = 10;
+    private static final long FINAL_ROOM = 21669525L;
 
     private static final String TEMPLATE_URL =
             "https://api.live.bilibili.com/xlive/app-room/v1/dM/sendmsg?access_key=cfbd8a5a01e4188ff2012aaf537b87c1CjCWiVpSjrpVSHLaWmTV6DIgFy61nS_JQjEJJxtnkpMnYcoKwtduMh-nlb5HfF679OISVnBVZTZudFpkcmN6LVVmME9ITzdRbVJzZnFrTHBlNDMwZVZwX1VYX0szTlVXdFNHY2tUdHNQektpNnpkYW9sQnVqUWJIQnhoS2lnOFRzbTlnSWx0Q3p3IIEC&actionKey=appkey&appkey=1d8b6e7d45233436&build=7800300&c_locale=zh-Hans_CN&channel=alifenfa&device=android&disable_rcmd=0&mobi_app=android&platform=android&s_locale=zh-Hans_CN&statistics=%7B%22appId%22%3A1%2C%22platform%22%3A3%2C%22version%22%3A%227.80.0%22%2C%22abtest%22%3A%22%22%7D&ts=1796204302&sign=6b5c7fdfc81aab88c8afab7fc70744c0";
@@ -91,10 +87,10 @@ public final class DanmakuAuto {
                         LogOverlay.log(MainHook.TAG + " DanmakuAuto 找不到 newCall");
                         return;
                     }
-                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 探测开始 房间=" + PROBE_ROOM
-                            + " 每轮=" + PROBE_BATCH + "条 起始间隔=" + PROBE_START_MS + "ms");
-                    runProbe(client, newCall);
-                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 探测流程结束");
+                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 全量开始 " + ROOMS.length
+                            + "个房 每房" + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms");
+                    runAll(client, newCall);
+                    LogOverlay.log(MainHook.TAG + " DanmakuAuto 全量流程结束");
                 } catch (Throwable t) {
                     LogOverlay.log(MainHook.TAG + " DanmakuAuto 失败: " + t);
                 }
@@ -229,91 +225,100 @@ public final class DanmakuAuto {
         }
     }
 
-    private static void runProbe(Object client, Method newCall) {
-        long good = 0L;
-        long bad = 0L;
-        long cur = PROBE_START_MS;
-        String lastBase = "";
-        int dup = 0;
-        for (int round = 1; round <= 16; round++) {
-            int ok = 0;
-            for (int i = 0; i < PROBE_BATCH; i++) {
-                try {
-                    Thread.sleep(cur);
-                } catch (InterruptedException ignored) {
-                }
-                String base = new java.text.SimpleDateFormat("HH:mm:ss",
-                        java.util.Locale.US).format(new java.util.Date());
-                if (base.equals(lastBase)) {
-                    dup++;
-                } else {
-                    lastBase = base;
-                    dup = 0;
-                }
-                String text = dup == 0 ? base : base + "(" + dup + ")";
-                String line = sendOnce(client, newCall, PROBE_ROOM, text);
-                int code = parseCode(line);
-                if (code == 0) {
-                    ok++;
-                }
-                LogOverlay.log(MainHook.TAG + " 探测 第" + round + "轮 " + (i + 1) + "/"
-                        + PROBE_BATCH + " 间隔=" + cur + "ms msg=" + text + " code=" + code);
-            }
-            LogOverlay.log(MainHook.TAG + " 探测 第" + round + "轮 间隔=" + cur
-                    + "ms 成功=" + ok + "/" + PROBE_BATCH);
+    private static String sLastBase = "";
+    private static int sDup = 0;
 
-            boolean fullOk = ok == PROBE_BATCH;
-            if (fullOk) {
-                good = cur;
-                if (bad == 0L) {
-                    cur = Math.max(PROBE_MIN_MS, cur / 2);
-                    if (cur == good) {
-                        LogOverlay.log(MainHook.TAG + " 探测结束 已到下限 " + good + "ms");
-                        return;
-                    }
-                } else {
-                    if (bad - good <= PROBE_GAP_MS) {
-                        LogOverlay.log(MainHook.TAG + " 探测结束 最低可用≈" + good
-                                + "ms (失败点" + bad + "ms)");
-                        return;
-                    }
-                    cur = (good + bad) / 2;
-                }
-            } else {
-                bad = cur;
-                if (good == 0L) {
-                    if (cur >= PROBE_MAX_MS) {
-                        LogOverlay.log(MainHook.TAG + " 探测结束 起始间隔即被限流，建议≥"
-                                + PROBE_MAX_MS + "ms");
-                        return;
-                    }
-                    cur = Math.min(PROBE_MAX_MS, cur * 2);
-                } else {
-                    if (bad - good <= PROBE_GAP_MS) {
-                        LogOverlay.log(MainHook.TAG + " 探测结束 最低可用≈" + good
-                                + "ms (失败点" + bad + "ms)");
-                        return;
-                    }
-                    cur = (good + bad) / 2;
-                }
-            }
+    private static String nextText() {
+        String base = new java.text.SimpleDateFormat("HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date());
+        if (base.equals(sLastBase)) {
+            sDup++;
+        } else {
+            sLastBase = base;
+            sDup = 0;
         }
-        LogOverlay.log(MainHook.TAG + " 探测结束 轮次用尽 最低可用≈" + good + "ms");
+        return sDup == 0 ? base : base + "(" + sDup + ")";
     }
 
-    private static int parseCode(String line) {
+    private static void sleepInterval() {
         try {
-            int i = line.indexOf("code\":");
-            if (i < 0) return -99999;
-            int start = i + 6;
-            int end = start;
-            while (end < line.length()
-                    && (Character.isDigit(line.charAt(end)) || line.charAt(end) == '-')) {
-                end++;
+            Thread.sleep(INTERVAL_MS);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    private static int sendCode(Object client, Method newCall, long room, String text) {
+        return parseCode(sendOnce(client, newCall, room, text));
+    }
+
+    private static int sendBatch(Object client, Method newCall, long room, int count) {
+        int ok = 0;
+        for (int i = 0; i < count; i++) {
+            sleepInterval();
+            String text = nextText();
+            int code = sendCode(client, newCall, room, text);
+            if (code == 0) {
+                ok++;
+            } else {
+                LogOverlay.log(MainHook.TAG + " 房间" + room + " 第" + (i + 1)
+                        + "条失败 code=" + code + " msg=" + text);
             }
-            return Integer.parseInt(line.substring(start, end));
-        } catch (Throwable t) {
-            return -99999;
+        }
+        return ok;
+    }
+
+    private static void runAll(Object client, Method newCall) {
+        List<Long> retry = new ArrayList<>();
+        int totalOk = 0;
+        LogOverlay.log(MainHook.TAG + " 第一轮开始 " + ROOMS.length + "个房 每房"
+                + PER_ROOM + "条 间隔" + INTERVAL_MS + "ms");
+        for (int r = 0; r < ROOMS.length; r++) {
+            long room = ROOMS[r];
+            sleepInterval();
+            int code = sendCode(client, newCall, room, nextText());
+            if (code != 0) {
+                LogOverlay.log(MainHook.TAG + " 房间" + room + " 首条失败 code=" + code
+                        + " 跳过(" + (r + 1) + "/" + ROOMS.length + ")");
+                continue;
+            }
+            int ok = 1 + sendBatch(client, newCall, room, PER_ROOM - 1);
+            totalOk += ok;
+            if (ok < PER_ROOM) {
+                retry.add(room);
+            }
+            LogOverlay.log(MainHook.TAG + " 房间" + room + " 第一轮完成 成功=" + ok + "/"
+                    + PER_ROOM + " (" + (r + 1) + "/" + ROOMS.length + ")");
+        }
+        LogOverlay.log(MainHook.TAG + " 第一轮结束 待补发=" + retry.size() + "个房 已成功条数=" + totalOk);
+
+        if (!retry.isEmpty()) {
+            LogOverlay.log(MainHook.TAG + " 补发开始 " + retry.size() + "个房");
+            int fixed = 0;
+            for (int r = 0; r < retry.size(); r++) {
+                long room = retry.get(r);
+                sleepInterval();
+                int code = sendCode(client, newCall, room, nextText());
+                if (code != 0) {
+                    LogOverlay.log(MainHook.TAG + " 房间" + room + " 补发首条仍失败 code="
+                            + code + " 放弃 (" + (r + 1) + "/" + retry.size() + ")");
+                    continue;
+                }
+                int ok = 1 + sendBatch(client, newCall, room, PER_ROOM - 1);
+                totalOk += ok;
+                fixed++;
+                LogOverlay.log(MainHook.TAG + " 房间" + room + " 补发完成 成功=" + ok + "/"
+                        + PER_ROOM + " (" + (r + 1) + "/" + retry.size() + ")");
+            }
+            LogOverlay.log(MainHook.TAG + " 补发结束 救回=" + fixed + "/" + retry.size() + "个房");
+        }
+
+        LogOverlay.log(MainHook.TAG + " 全量结束 成功条数=" + totalOk + " 开始常驻房间"
+                + FINAL_ROOM + " 间隔" + INTERVAL_MS + "ms 无限循环");
+        int round = 0;
+        while (true) {
+            round++;
+            int ok = sendBatch(client, newCall, FINAL_ROOM, PER_ROOM);
+            LogOverlay.log(MainHook.TAG + " 常驻第" + round + "轮 成功=" + ok + "/" + PER_ROOM);
         }
     }
 

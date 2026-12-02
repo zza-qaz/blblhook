@@ -3,7 +3,6 @@ package com.blth.module;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
@@ -13,8 +12,9 @@ import de.robv.android.xposed.XposedBridge;
 
 public final class RetrofitProbe {
 
-    private static final Set<String> DUMPED = new HashSet<>();
-    private static final int MAX_LINES = 80;
+    private static final int MAX_LOG = 40;
+    private static int count = 0;
+    private static boolean dumped = false;
 
     private RetrofitProbe() {
     }
@@ -40,56 +40,55 @@ public final class RetrofitProbe {
 
     private static void inspect(MethodHookParam p) {
         try {
+            Object[] arr = findArray(p.args);
+            if (arr == null || arr.length == 0) return;
+            if (count >= MAX_LOG) return;
+            count++;
+
             Method mm = (Method) p.method;
-            if (!DUMPED.add(mm.getName())) return;
-
-            Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
-            int[] lines = new int[]{0};
-            Object self = p.thisObject;
-            LogOverlay.log(MainHook.TAG + " RP c this=" + (self == null ? "null" : self.getClass().getName()));
-
-            if (p.args != null) {
-                int i = 0;
-                for (Object a : p.args) {
-                    if (a instanceof Object[]) {
-                        Object[] arr = (Object[]) a;
-                        LogOverlay.log(MainHook.TAG + " RP 实参数组 长度=" + arr.length);
-                        for (int k = 0; k < arr.length && k < 30; k++) {
-                            Object e = arr[k];
-                            LogOverlay.log(MainHook.TAG + " RP   [" + k + "] "
-                                    + (e == null ? "null" : (e.getClass().getSimpleName() + " = " + e)));
-                        }
-                    } else {
-                        LogOverlay.log(MainHook.TAG + " RP   arg" + i + " "
-                                + (a == null ? "null" : (a.getClass().getSimpleName() + " = " + a)));
-                    }
-                    i++;
-                }
+            StringBuilder sb = new StringBuilder();
+            sb.append("RP 调用 ").append(mm.getName()).append(" 参").append(arr.length).append("= ");
+            for (int i = 0; i < arr.length && i < 20; i++) {
+                Object e = arr[i];
+                String s = e == null ? "null" : String.valueOf(e);
+                if (s.length() > 70) s = s.substring(0, 70) + "...";
+                sb.append('[').append(i).append(']')
+                        .append(e == null ? "" : e.getClass().getSimpleName())
+                        .append('=').append(s).append(' ');
             }
+            LogOverlay.log(MainHook.TAG + " " + sb);
 
-            if (self != null) dump(self, 1, seen, lines);
-            if (p.args != null) {
-                for (Object a : p.args) {
-                    if (a == null || !seen.add(a)) continue;
-                    dump(a, 1, seen, lines);
-                }
+            if (!dumped) {
+                dumped = true;
+                Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+                int[] lines = new int[]{0};
+                dump(p.thisObject, 1, seen, lines);
+                dump(arr, 1, seen, lines);
             }
         } catch (Throwable t) {
             LogOverlay.log(MainHook.TAG + " RP 解析失败: " + t);
         }
     }
 
+    private static Object[] findArray(Object[] args) {
+        if (args == null) return null;
+        for (Object o : args) {
+            if (o instanceof Object[]) return (Object[]) o;
+        }
+        return null;
+    }
+
     private static void dump(Object o, int depth, Set<Object> seen, int[] lines) {
-        if (o == null || depth > 3 || lines[0] > MAX_LINES) return;
+        if (o == null || depth > 2 || lines[0] > 40) return;
         Class<?> c = o.getClass();
         if (!seen.add(o)) return;
         for (Field f : c.getDeclaredFields()) {
-            if (lines[0] > MAX_LINES) return;
+            if (lines[0] > 40) return;
             StringBuilder sb = new StringBuilder();
             sb.append("RP ");
             for (int i = 0; i < depth; i++) sb.append(' ');
             sb.append(c.getSimpleName()).append('.').append(f.getName())
-                    .append(" : ").append(f.getType().getSimpleName());
+                    .append(" : ").append(f.getType().getName());
             Object v = null;
             boolean ok = false;
             try {

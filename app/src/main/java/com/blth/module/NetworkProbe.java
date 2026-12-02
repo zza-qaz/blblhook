@@ -3,6 +3,7 @@ package com.blth.module;
 import java.lang.reflect.Method;
 
 import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 public final class NetworkProbe {
@@ -23,7 +24,7 @@ public final class NetworkProbe {
             for (Method m : methods) {
                 Class<?>[] pt = m.getParameterTypes();
                 if (pt.length == 1 && pt[0] == reqCls) {
-                    XposedHelpers.hookMethod(m, new XC_MethodHook() {
+                    XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam p) {
                             dump(p.args[0]);

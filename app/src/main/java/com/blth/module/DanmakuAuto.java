@@ -10,9 +10,33 @@ import de.robv.android.xposed.XposedHelpers;
 
 public final class DanmakuAuto {
 
-    private static final long[] ROOMS = new long[]{21669525L, 23227293L};
+    private static final long[] ROOMS = new long[]{22971736L, 1929354969L, 21669525L, 23966955L, 4945462L,
+            23722638L, 13611387L, 2059863L, 25398130L, 3676295L, 25721937L, 506515L, 1718749125L,
+            1738673759L, 32197497L, 1780365305L, 1881084481L, 122306L, 70292L, 23939275L, 2088946L,
+            10485304L, 31731078L, 2160129L, 27288982L, 14552270L, 27742701L, 21520876L, 25918758L,
+            1888541120L, 26297837L, 3715397L, 25678962L, 2448210L, 23567756L, 157713L, 24876215L, 22603245L,
+            21842568L, 881519L, 4249838L, 5297962L, 1791699582L, 1774685703L, 30013108L, 24078537L, 865961L,
+            30513533L, 22230707L, 23918645L, 32607684L, 22259633L, 24401076L, 27831438L, 22816111L, 544843L,
+            23172269L, 1889484347L, 30791102L, 10339545L, 9530913L, 23205090L, 25415274L, 11409365L,
+            7156976L, 4778539L, 12517803L, 9427247L, 1759875582L, 1833995193L, 25168691L, 139072L, 27839448L,
+            5321739L, 1923353040L, 1708410708L, 22950495L, 1816694309L, 5084304L, 23866607L, 1866954239L,
+            30187629L, 12770317L, 25123657L, 21780687L, 1975559629L, 1924296466L, 7851379L, 22051372L,
+            21369082L, 545190L, 27810976L, 1063868L, 23224057L, 3627679L, 22473713L, 23048293L, 23419996L,
+            1860192L, 1948971501L, 31306322L, 26470254L, 441396L, 4888267L, 30708084L, 22661476L, 31420669L,
+            1785945952L, 21310114L, 200601L, 30790643L, 1933652860L, 5019582L, 733747L, 22647542L, 7979923L,
+            3971337L, 1851655406L, 21209682L, 22480286L, 32605023L, 15014902L, 10137552L, 98188L, 32352630L,
+            1975891327L, 27911922L, 5995961L, 21336766L, 30690158L, 1899230886L, 6942565L, 25361609L,
+            22668114L, 25384898L, 2907165L, 7439898L, 22615207L, 23391476L, 25995100L, 1022803L, 23700595L,
+            30810251L, 832274L, 1279577L, 10569420L, 907059L, 25267637L, 31649125L, 23584368L, 25192283L,
+            1916951628L, 3131036L, 23954842L, 27658544L, 1829183828L, 27647083L, 25942348L, 544586L,
+            21551548L, 32318220L, 26055171L, 1839142790L, 22707698L, 21437825L, 24532073L, 1539733L,
+            21878574L, 21663890L, 24817751L, 1884223861L, 22334134L, 27501363L, 1393938L, 1199157L,
+            23058934L, 14073160L, 1736192619L, 26470230L, 22915753L, 5867219L, 32028260L, 30403778L,
+            1847878599L, 24291640L, 25303624L, 4642679L, 22627423L, 3933559L, 8469040L, 24049582L, 26998019L,
+            21017005L, 9946868L, 1889487487L, 4089610L, 92133L, 1361615L, 22504289L, 7223493L, 883151L,
+            1817648694L, 1942247224L, 1609760L, 1828271160L, 10951969L, 22529805L, 1892865686L};
     private static final long START_DELAY_MS = 5000L;
-    private static final long INTERVAL_MS = 6000L;
+    private static final long INTERVAL_MS = 1000L;
 
     private static final String TEMPLATE_URL =
             "https://api.live.bilibili.com/xlive/app-room/v1/dM/sendmsg?access_key=cfbd8a5a01e4188ff2012aaf537b87c1CjCWiVpSjrpVSHLaWmTV6DIgFy61nS_JQjEJJxtnkpMnYcoKwtduMh-nlb5HfF679OISVnBVZTZudFpkcmN6LVVmME9ITzdRbVJzZnFrTHBlNDMwZVZwX1VYX0szTlVXdFNHY2tUdHNQektpNnpkYW9sQnVqUWJIQnhoS2lnOFRzbTlnSWx0Q3p3IIEC&actionKey=appkey&appkey=1d8b6e7d45233436&build=7800300&c_locale=zh-Hans_CN&channel=alifenfa&device=android&disable_rcmd=0&mobi_app=android&platform=android&s_locale=zh-Hans_CN&statistics=%7B%22appId%22%3A1%2C%22platform%22%3A3%2C%22version%22%3A%227.80.0%22%2C%22abtest%22%3A%22%22%7D&ts=1796204302&sign=6b5c7fdfc81aab88c8afab7fc70744c0";
@@ -68,8 +92,11 @@ public final class DanmakuAuto {
                             Thread.sleep(INTERVAL_MS);
                         } catch (InterruptedException ignored) {
                         }
-                        String line = sendOnce(client, newCall, target, "模测" + target);
-                        LogOverlay.log(MainHook.TAG + " DanmakuAuto 房间" + target + " " + line);
+                        String stamp = new java.text.SimpleDateFormat("HH:mm:ss",
+                                java.util.Locale.US).format(new java.util.Date());
+                        String line = sendOnce(client, newCall, target, stamp);
+                        LogOverlay.log(MainHook.TAG + " DanmakuAuto [" + (r + 1) + "/"
+                                + ROOMS.length + "] 房间" + target + " msg=" + stamp + " " + line);
                     }
                     LogOverlay.log(MainHook.TAG + " DanmakuAuto 本轮结束");
                 } catch (Throwable t) {

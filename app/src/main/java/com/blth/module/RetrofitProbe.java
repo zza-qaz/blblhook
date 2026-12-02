@@ -47,11 +47,30 @@ public final class RetrofitProbe {
             int[] lines = new int[]{0};
             Object self = p.thisObject;
             LogOverlay.log(MainHook.TAG + " RP c this=" + (self == null ? "null" : self.getClass().getName()));
+
+            if (p.args != null) {
+                int i = 0;
+                for (Object a : p.args) {
+                    if (a instanceof Object[]) {
+                        Object[] arr = (Object[]) a;
+                        LogOverlay.log(MainHook.TAG + " RP 实参数组 长度=" + arr.length);
+                        for (int k = 0; k < arr.length && k < 30; k++) {
+                            Object e = arr[k];
+                            LogOverlay.log(MainHook.TAG + " RP   [" + k + "] "
+                                    + (e == null ? "null" : (e.getClass().getSimpleName() + " = " + e)));
+                        }
+                    } else {
+                        LogOverlay.log(MainHook.TAG + " RP   arg" + i + " "
+                                + (a == null ? "null" : (a.getClass().getSimpleName() + " = " + a)));
+                    }
+                    i++;
+                }
+            }
+
             if (self != null) dump(self, 1, seen, lines);
             if (p.args != null) {
                 for (Object a : p.args) {
-                    if (a == null) continue;
-                    if (!seen.add(a)) continue;
+                    if (a == null || !seen.add(a)) continue;
                     dump(a, 1, seen, lines);
                 }
             }

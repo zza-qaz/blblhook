@@ -19,7 +19,7 @@ import de.robv.android.xposed.XposedBridge;
 
 public final class LogOverlay {
 
-    private static final int MAX_LINES = 14;
+    private static final int MAX_LINES = 6;
     private static final Object LOCK = new Object();
     private static final StringBuilder BUF = new StringBuilder();
 
@@ -32,7 +32,20 @@ public final class LogOverlay {
 
     public static void log(String msg) {
         XposedBridge.log(msg);
+        if (!keyInfo(msg)) return;
         append(msg);
+    }
+
+    private static boolean keyInfo(String msg) {
+        if (msg == null) return false;
+        if (msg.startsWith("NET ") || msg.startsWith("HDR ") || msg.startsWith("BODY ")
+                || msg.startsWith("ST ")) return false;
+        if (msg.contains("注入成功") || msg.contains("悬浮日志已挂载")
+                || msg.contains("直播间已接管") || msg.contains("ACT 进入")
+                || msg.contains("MedalProbe") || msg.contains("UiProbe")
+                || msg.contains("NetworkProbe")) return false;
+        return msg.contains("房间") || msg.contains("全量") || msg.contains("补发")
+                || msg.contains("常驻") || msg.contains("第一轮");
     }
 
     private static void append(String msg) {
@@ -86,11 +99,12 @@ public final class LogOverlay {
                     }
 
                     TextView tv = new TextView(act);
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
                     tv.setTextColor(Color.WHITE);
-                    tv.setBackgroundColor(0xCC000000);
-                    tv.setPadding(14, 14, 14, 14);
-                    tv.setText("BLTH 日志\n");
+                    tv.setBackgroundColor(0x99000000);
+                    tv.setPadding(10, 8, 10, 8);
+                    tv.setMaxLines(MAX_LINES);
+                    tv.setText("BLTH\n");
                     tv.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -99,13 +113,13 @@ public final class LogOverlay {
                         }
                     });
 
+                    float density = act.getResources().getDisplayMetrics().density;
+                    int w = (int) (200 * density);
                     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lp.leftMargin = 18;
-                    lp.rightMargin = 18;
-                    lp.bottomMargin = 220;
-                    lp.gravity = Gravity.BOTTOM;
+                            w, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.leftMargin = (int) (8 * density);
+                    lp.topMargin = (int) (110 * density);
+                    lp.gravity = Gravity.TOP | Gravity.LEFT;
 
                     ((ViewGroup) act.getWindow().getDecorView()).addView(tv, lp);
 
